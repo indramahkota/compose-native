@@ -72,11 +72,22 @@ class DesktopNativeApplicationFunctionalTest {
                     kotlinForVerification.javaClass.methods
                         .first { it.name == "getTargets" && it.parameterCount == 0 }
                         .invoke(kotlinForVerification) as org.gradle.api.NamedDomainObjectContainer<Any>
-                tasks.register("linuxX64AggregateResources")
+                val osNameForVerification = System.getProperty("os.name").orEmpty().lowercase()
+                val osArchForVerification = System.getProperty("os.arch").orEmpty().lowercase()
+                val hostTargetNameForVerification = when {
+                    osNameForVerification.contains("mac") && (osArchForVerification == "aarch64" || osArchForVerification == "arm64") -> "macosArm64"
+                    osNameForVerification.contains("mac") -> "macosX64"
+                    osNameForVerification.contains("win") -> "mingwX64"
+                    osArchForVerification == "aarch64" || osArchForVerification == "arm64" -> "linuxArm64"
+                    else -> "linuxX64"
+                }
+                val hostTargetSuffixForVerification = hostTargetNameForVerification.replaceFirstChar { it.uppercaseChar() }
+
+                tasks.register(hostTargetNameForVerification + "AggregateResources")
 
                 tasks.register("verifyDesktopNativeExecutables") {
                     doLast {
-                        val linuxX64TargetForVerification = targetsForVerification.getByName("linuxX64")
+                        val hostTargetForVerification = targetsForVerification.getByName(hostTargetNameForVerification)
                         val sourceSets =
                             (project.extensions.getByName("kotlin") as KotlinSourceSetContainer)
                                 .sourceSets
@@ -160,7 +171,7 @@ class DesktopNativeApplicationFunctionalTest {
                         }
                         check(sourceSets.findByName("desktopMain") == null)
                         listOf(
-                            "linkDebugExecutableLinuxX64",
+                            "linkDebugExecutable" + hostTargetSuffixForVerification,
                             "linkReleaseExecutableLinuxX64",
                             "linkReleaseExecutableLinuxArm64",
                             "linkReleaseExecutableMingwX64",
@@ -182,32 +193,30 @@ class DesktopNativeApplicationFunctionalTest {
                             "prepareMacosArm64ReleaseAppBundle",
                             "packageMacosArm64ReleaseDmg",
                         ).forEach { name ->
-                            check(tasks.findByName(name) != null)
+                            check(tasks.findByName(name) != null) { "Missing task: " + name }
                         }
-                        check(tasks.findByName("runDebugExecutableLinuxX64") != null)
-                        listOf(
-                            "runDebugExecutableMingwX64",
-                            "runDebugExecutableMacosX64",
-                            "runDebugExecutableMacosArm64",
-                        ).forEach { name ->
-                            check(tasks.findByName(name) == null)
-                        }
+                        check(tasks.findByName("runDebugExecutable" + hostTargetSuffixForVerification) != null)
+                        listOf("LinuxX64", "LinuxArm64", "MingwX64", "MacosX64", "MacosArm64")
+                            .filter { it != hostTargetSuffixForVerification }
+                            .forEach { suffix ->
+                                check(tasks.findByName("runDebugExecutable" + suffix) == null) { "Unexpected host run task: " + suffix }
+                            }
                         val runTask = tasks.getByName("runDebugExecutableDesktop")
                         check(runTask is org.gradle.api.tasks.Exec)
-                        val copyTask = tasks.getByName("copyDebugLinuxX64ExecutableResources")
+                        val copyTask = tasks.getByName("copyDebug" + hostTargetSuffixForVerification + "ExecutableResources")
                         check(copyTask in runTask.taskDependencies.getDependencies(runTask))
                         check(tasks.findByName("runReleaseExecutableDesktop") is org.gradle.api.tasks.Exec)
 
                         val importedTargetName =
-                            linuxX64TargetForVerification.javaClass.methods
+                            hostTargetForVerification.javaClass.methods
                                 .first { it.name == "getTargetName" && it.parameterCount == 0 }
-                                .invoke(linuxX64TargetForVerification)
-                        check(importedTargetName == "linuxX64")
+                                .invoke(hostTargetForVerification)
+                        check(importedTargetName == hostTargetNameForVerification)
 
                         val binaries =
-                            linuxX64TargetForVerification.javaClass.methods
+                            hostTargetForVerification.javaClass.methods
                                 .first { it.name == "getBinaries" && it.parameterCount == 0 }
-                                .invoke(linuxX64TargetForVerification) as Iterable<*>
+                                .invoke(hostTargetForVerification) as Iterable<*>
                         val debugExecutable =
                             binaries.filterNotNull().first { binary ->
                                 binary.javaClass.methods
@@ -221,7 +230,7 @@ class DesktopNativeApplicationFunctionalTest {
                             debugExecutable.javaClass.methods
                                 .first { it.name == "getRunTaskName" && it.parameterCount == 0 }
                                 .invoke(debugExecutable)
-                        check(importedRunTaskName == "runDebugExecutableLinuxX64")
+                        check(importedRunTaskName == "runDebugExecutable" + hostTargetSuffixForVerification)
 
                         listOf("linuxX64", "linuxArm64", "macosX64", "macosArm64", "mingwX64").forEach { name ->
                             val target = targetsForVerification.getByName(name)
@@ -438,5 +447,101 @@ class DesktopNativeApplicationFunctionalTest {
             )
         assertTrue(mergedResources.resolve("from-main.txt").isFile)
         assertTrue(mergedResources.resolve("from-kmp.txt").isFile)
+    }
+
+    @Test
+    fun excludesManualMacosTargetWhenDesktopNativeRestrictsTargets() {
+        val projectDir = createTempDirectory("compose-native-manual-macos-test").toFile()
+        projectDir.deleteOnExit()
+        projectDir
+            .resolve("settings.gradle.kts")
+            .writeText(
+                """
+                pluginManagement {
+                    repositories {
+                        mavenCentral()
+                        gradlePluginPortal()
+                    }
+                }
+                dependencyResolutionManagement {
+                    repositories { mavenCentral() }
+                }
+                rootProject.name = "compose-native-manual-macos-test"
+                """
+                    .trimIndent()
+            )
+        projectDir
+            .resolve("build.gradle.kts")
+            .writeText(
+                """
+                plugins {
+                    kotlin("multiplatform") version "$functionalTestKotlinVersion"
+                    id("dev.brahmkshatriya.compose")
+                }
+
+                kotlin {
+                    macosArm64 {
+                        binaries.executable {
+                            entryPoint = "com.example.main"
+                            linkerOpts("-lsqlite3")
+                        }
+                    }
+                    desktopNative("linuxX64", "linuxArm64", "mingwX64")
+                    desktopNative {
+                        binaries.executable {
+                            entryPoint = "com.example.main"
+                            linkerOpts("-lsqlite3")
+                        }
+                    }
+                }
+
+                tasks.register("verifyManualMacosExcluded") {
+                    doLast {
+                        val kotlinExt = project.extensions.getByName("kotlin")
+                        @Suppress("UNCHECKED_CAST")
+                        val targets =
+                            kotlinExt.javaClass.methods
+                                .first { it.name == "getTargets" && it.parameterCount == 0 }
+                                .invoke(kotlinExt) as org.gradle.api.NamedDomainObjectContainer<Any>
+                        val macos = targets.getByName("macosArm64")
+                        val binaries =
+                            macos.javaClass.methods
+                                .first { it.name == "getBinaries" && it.parameterCount == 0 }
+                                .invoke(macos) as Iterable<*>
+                        val executables =
+                            binaries.filterNotNull().filter { binary ->
+                                binary.javaClass.methods.any {
+                                    it.name == "setEntryPoint" && it.parameterCount == 1
+                                }
+                            }
+                        check(executables.isNotEmpty())
+                        executables.forEach { binary ->
+                            val options =
+                                binary.javaClass.methods
+                                    .first { it.name == "getLinkerOpts" && it.parameterCount == 0 }
+                                    .invoke(binary) as List<*>
+                            check("-lSDL3" !in options) { "Unexpected -lSDL3 in " + options }
+                            check(options.none { it.toString().contains("sdl3", ignoreCase = true) }) {
+                                "Unexpected SDL3 path in " + options
+                            }
+                            check(options.count { it == "-lsqlite3" } == 1) {
+                                "Expected single -lsqlite3 in " + options
+                            }
+                        }
+                        check(tasks.findByName("prepareMacosArm64ReleaseAppBundle") == null)
+                        check(tasks.findByName("packageMacosArm64ReleaseDmg") == null)
+                        check(tasks.findByName("runReleaseExecutableDesktop") == null)
+                        check(tasks.findByName("prepareLinuxX64ReleaseAppDir") != null)
+                    }
+                }
+                """
+                    .trimIndent()
+            )
+
+        GradleRunner.create()
+            .withProjectDir(projectDir)
+            .withPluginClasspath()
+            .withArguments("verifyManualMacosExcluded", "--no-configuration-cache")
+            .build()
     }
 }

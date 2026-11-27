@@ -5,9 +5,21 @@ import org.gradle.api.Project
 import org.gradle.api.tasks.Exec
 import org.jetbrains.kotlin.gradle.plugin.mpp.NativeBuildType
 
+internal fun Project.desktopNativeConfiguredTargetNames(): Set<String>? =
+    if (extensions.extraProperties.has(DESKTOP_NATIVE_TARGETS_EXTRA_PROPERTY)) {
+        @Suppress("UNCHECKED_CAST")
+        extensions.extraProperties.get(DESKTOP_NATIVE_TARGETS_EXTRA_PROPERTY) as Set<String>
+    } else {
+        null
+    }
+
 internal fun Project.selectDesktopNativeExecutableTargets(): List<DesktopNativeTarget> {
+    val configuredTargetNames = desktopNativeConfiguredTargetNames()
     val targetNames = kotlinNativeTargets().names
-    return DESKTOP_NATIVE_TARGETS.filter { it.sourceSetPrefix in targetNames }
+    return DESKTOP_NATIVE_TARGETS.filter { target ->
+            target.sourceSetPrefix in targetNames &&
+                (configuredTargetNames == null || target.sourceSetPrefix in configuredTargetNames)
+        }
         .ifEmpty {
             createDesktopNativeTargets()
             DESKTOP_NATIVE_TARGETS
@@ -19,6 +31,7 @@ internal fun Project.configureDesktopNativeExecutable(
     executableTargets: List<DesktopNativeTarget>,
 ) {
     val targets = kotlinNativeTargets()
+    val configuredTargetNames = desktopNativeConfiguredTargetNames()
     val hostTarget =
         hostDesktopNativeTarget(System.getProperty("os.name"), System.getProperty("os.arch"))
     executableTargets.forEach { target ->
@@ -34,12 +47,26 @@ internal fun Project.configureDesktopNativeExecutable(
                     },
             )
     }
-    if (hostTarget != null) configureHostDesktopRunAliases(hostTarget)
+    if (
+        hostTarget != null &&
+            (configuredTargetNames == null ||
+                hostTarget.factoryMethodName in configuredTargetNames) &&
+            executableTargets.any { it.sourceSetPrefix == hostTarget.factoryMethodName }
+    ) {
+        configureHostDesktopRunAliases(hostTarget)
+    }
 }
 
-internal fun Project.createDesktopNativeTargets() {
+internal fun Project.createDesktopNativeTargets(requestedTargets: Set<String> = emptySet()) {
+    val targetsToCreate =
+        if (requestedTargets.isEmpty()) {
+            DESKTOP_NATIVE_TARGET_SOURCE_SETS.values.toSet()
+        } else {
+            DESKTOP_NATIVE_TARGET_SOURCE_SETS.values.filter { it in requestedTargets }.toSet()
+        }
+    extensions.extraProperties.set(DESKTOP_NATIVE_TARGETS_EXTRA_PROPERTY, targetsToCreate)
     val targets = kotlinNativeTargets()
-    DESKTOP_NATIVE_TARGET_SOURCE_SETS.values.forEach { targetName ->
+    targetsToCreate.forEach { targetName ->
         if (targetName !in targets.names) createKotlinNativeTarget(targetName)
     }
 }
@@ -98,3 +125,4 @@ private fun Any.configureNativeExecutable(executableSpec: DesktopNativeExecutabl
 }
 
 private const val HOST_DESKTOP_TARGET_NAME_CAPITALIZED = "Desktop"
+private const val DESKTOP_NATIVE_TARGETS_EXTRA_PROPERTY = "compose.native.desktopTargets"

@@ -9,8 +9,8 @@ import org.gradle.api.Project
 open class DesktopNativeTargets internal constructor(private val project: Project) {
     val binaries = DesktopNativeBinaries()
 
-    operator fun invoke() {
-        project.createDesktopNativeTargets()
+    operator fun invoke(vararg targetNames: String) {
+        project.createDesktopNativeTargets(targetNames.toSet())
     }
 }
 
