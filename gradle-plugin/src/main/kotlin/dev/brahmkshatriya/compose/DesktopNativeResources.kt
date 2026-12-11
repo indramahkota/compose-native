@@ -8,7 +8,7 @@ import org.gradle.api.tasks.Sync
 
 internal fun Project.addConventionalMainKotlinSources() {
     val sourceSets = kotlinSourceSets()
-    val desktopNativeMain = sourceSets.getByName("desktopNativeMain")
+    val desktopNativeMain = sourceSets.findByName("desktopNativeMain") ?: return
     desktopNativeMain.addKotlinSourceDirectory(
         layout.projectDirectory.dir("src/main/kotlin").asFile
     )

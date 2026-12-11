@@ -462,7 +462,10 @@ includeProject(":savedstate:savedstate")
 includeProject(":savedstate:savedstate-compose")
 
 includeProject(":internal-testutils-fonts", "testutils/testutils-fonts")
-includeProject(":internal-testutils-navigation", "testutils/testutils-navigation")
+// Navigation is redirected to official AndroidX artifacts, which publish no native variants.
+if (System.getProperty("idea.sync.active") != "true") {
+    includeProject(":internal-testutils-navigation", "testutils/testutils-navigation")
+}
 includeProject(":internal-testutils-xctest", "testutils/testutils-xctest")
 
 // Workaround for b/203825166

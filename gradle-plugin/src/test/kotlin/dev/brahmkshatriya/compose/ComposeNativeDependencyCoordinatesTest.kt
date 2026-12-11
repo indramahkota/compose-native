@@ -214,6 +214,26 @@ class ComposeNativeDependencyCoordinatesTest {
             )
         )
         assertEquals(
+            "dev.brahmkshatriya.compose.ui:ui-test:1.13.0-rc01",
+            composeForkCoordinateFor(
+                "org.jetbrains.compose.ui",
+                "ui-test",
+                "1.13.0-rc01",
+                useDesktopNativeFork = true,
+                includeAndroidx = false,
+            ),
+        )
+        assertNull(
+            composeForkCoordinateFor(
+                "org.jetbrains.compose.ui",
+                "ui-tooling-preview",
+                "1.13.0-rc01",
+                useDesktopNativeFork = true,
+                includeAndroidx = false,
+                includeUiToolingPreview = false,
+            )
+        )
+        assertEquals(
             "dev.brahmkshatriya.androidx.lifecycle:lifecycle-runtime:1.12.10-alpha02",
             composeForkCoordinateFor(
                 "org.jetbrains.androidx.lifecycle",

@@ -11,15 +11,10 @@ internal fun Project.configureDesktopNative() {
         val desktopNative = DesktopNativeTargets(this)
         (kotlin as ExtensionAware).extensions.add("desktopNative", desktopNative)
         val sourceSets = kotlinSourceSets()
-        val desktopNativeMain = sourceSets.maybeCreate("desktopNativeMain")
-        val desktopNativeTest = sourceSets.maybeCreate("desktopNativeTest")
-        val linuxWindowsMain = sourceSets.maybeCreate("linuxWindowsMain")
-        val linuxWindowsTest = sourceSets.maybeCreate("linuxWindowsTest")
-
-        desktopNativeMain.dependsOnSourceSet(sourceSets.getByName("commonMain"))
-        desktopNativeTest.dependsOnSourceSet(sourceSets.getByName("commonTest"))
-        linuxWindowsMain.dependsOnSourceSet(desktopNativeMain)
-        linuxWindowsTest.dependsOnSourceSet(desktopNativeTest)
+        val managedHierarchyAtApply = extensions.extraProperties.has(MANAGED_HIERARCHY_PROPERTY)
+        if (!managedHierarchyAtApply) {
+            MANAGED_DESKTOP_NATIVE_SOURCE_SETS.forEach(sourceSets::maybeCreate)
+        }
 
         afterEvaluate {
             desktopNative.binaries.executable?.let { executable ->
@@ -27,41 +22,87 @@ internal fun Project.configureDesktopNative() {
                 // Kotlin registers artifact tasks for newly declared targets in its next callback.
                 afterEvaluate { configureDesktopNativeExecutable(executable, executableTargets) }
             }
-            listOf("Main", "Test").forEach { compilation ->
-                val desktop = sourceSets.getByName("desktopNative$compilation")
-                val linuxWindows = sourceSets.getByName("linuxWindows$compilation")
-                sourceSets.findByName("mingwX64$compilation")?.dependsOnSourceSet(linuxWindows)
-                sourceSets.addSharedPlatformSourceSet(
-                    "linux$compilation",
-                    LINUX_SOURCE_SET_NAMES.map { "$it$compilation" },
-                    listOf(linuxWindows),
-                )
-                val apple =
+            if (!extensions.extraProperties.has(MANAGED_HIERARCHY_PROPERTY)) {
+                val desktopNativeMain = sourceSets.maybeCreate("desktopNativeMain")
+                val desktopNativeTest = sourceSets.maybeCreate("desktopNativeTest")
+                val linuxWindowsMain = sourceSets.maybeCreate("linuxWindowsMain")
+                val linuxWindowsTest = sourceSets.maybeCreate("linuxWindowsTest")
+                desktopNativeMain.dependsOnSourceSet(sourceSets.getByName("commonMain"))
+                desktopNativeTest.dependsOnSourceSet(sourceSets.getByName("commonTest"))
+                linuxWindowsMain.dependsOnSourceSet(desktopNativeMain)
+                linuxWindowsTest.dependsOnSourceSet(desktopNativeTest)
+                listOf("Main", "Test").forEach { compilation ->
+                    val desktop = sourceSets.getByName("desktopNative$compilation")
+                    val linuxWindows = sourceSets.getByName("linuxWindows$compilation")
+                    sourceSets.findByName("mingwX64$compilation")?.dependsOnSourceSet(linuxWindows)
                     sourceSets.addSharedPlatformSourceSet(
-                        "apple$compilation",
-                        APPLE_SOURCE_SET_NAMES.map { "$it$compilation" },
-                        listOf(sourceSets.getByName("common$compilation")),
+                        "linux$compilation",
+                        LINUX_SOURCE_SET_NAMES.map { "$it$compilation" },
+                        listOf(linuxWindows),
                     )
-                if (apple != null) {
-                    sourceSets.addSharedPlatformSourceSet(
-                        "macos$compilation",
-                        MACOS_SOURCE_SET_NAMES.map { "$it$compilation" },
-                        listOf(desktop, apple),
-                    )
+                    val apple =
+                        sourceSets.addSharedPlatformSourceSet(
+                            "apple$compilation",
+                            APPLE_SOURCE_SET_NAMES.map { "$it$compilation" },
+                            listOf(sourceSets.getByName("common$compilation")),
+                        )
+                    if (apple != null) {
+                        sourceSets.addSharedPlatformSourceSet(
+                            "macos$compilation",
+                            MACOS_SOURCE_SET_NAMES.map { "$it$compilation" },
+                            listOf(desktop, apple),
+                        )
+                    }
                 }
+                val skiaTargetMain =
+                    sourceSets.addSharedPlatformSourceSet(
+                        "skiaTargetMain",
+                        SKIA_TARGET_MAIN_SOURCE_SET_NAMES,
+                        listOf(sourceSets.getByName("commonMain")),
+                    )
+                if (skiaTargetMain is KotlinSourceSet)
+                    configureSkiaTargetDependencies(skiaTargetMain)
+            } else if (!managedHierarchyAtApply) {
+                removeUnusedManagedDesktopNativeSourceSets(sourceSets)
             }
-            val skiaTargetMain =
-                sourceSets.addSharedPlatformSourceSet(
-                    "skiaTargetMain",
-                    SKIA_TARGET_MAIN_SOURCE_SET_NAMES,
-                    listOf(sourceSets.getByName("commonMain")),
-                )
-            if (skiaTargetMain is KotlinSourceSet) configureSkiaTargetDependencies(skiaTargetMain)
 
             configureDesktopNativeApplicationConventions()
         }
     }
 }
+
+private fun Project.removeUnusedManagedDesktopNativeSourceSets(
+    sourceSets: NamedDomainObjectContainer<Any>
+) {
+    val activeSourceSets = buildSet {
+        kotlinNativeTargets().forEach { target ->
+            val compilations =
+                target.javaClass.methods
+                    .firstOrNull { it.name == "getCompilations" && it.parameterCount == 0 }
+                    ?.invoke(target) as? Iterable<*> ?: return@forEach
+            compilations.forEach { compilation ->
+                if (compilation == null) return@forEach
+                val all =
+                    compilation.javaClass.methods
+                        .firstOrNull { it.name == "getAllKotlinSourceSets" && it.parameterCount == 0 }
+                        ?.invoke(compilation) as? Iterable<*> ?: return@forEach
+                all.forEach { sourceSet ->
+                    val name = (sourceSet as? KotlinSourceSet)?.name ?: return@forEach
+                    add(name)
+                }
+            }
+        }
+    }
+    MANAGED_DESKTOP_NATIVE_SOURCE_SETS.forEach { name ->
+        if (name !in activeSourceSets) {
+            sourceSets.findByName(name)?.let { sourceSets.remove(it) }
+        }
+    }
+}
+
+private const val MANAGED_HIERARCHY_PROPERTY = "compose.native.managedHierarchy"
+private val MANAGED_DESKTOP_NATIVE_SOURCE_SETS =
+    listOf("desktopNativeMain", "desktopNativeTest", "linuxWindowsMain", "linuxWindowsTest")
 
 private fun Project.configureSkiaTargetDependencies(sourceSet: KotlinSourceSet) {
     pluginManager.withPlugin("org.jetbrains.compose") {

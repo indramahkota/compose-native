@@ -128,7 +128,11 @@ private fun Project.configureLocalDependencySubstitutions(
                             selector.group == "${FORK_COMPOSE_GROUP_PREFIX}components")
                 ) {
                     // The fork publishes platform resources. Shared metadata is published upstream.
-                    selector.officialMetadataCoordinateOrNull()?.let { details.useTarget(it) }
+                    ComposeNativeUpstreamVersions.compose("components")?.let { version ->
+                        details.useTarget(
+                            "$OFFICIAL_COMPOSE_COMPONENTS_GROUP:$COMPONENTS_RESOURCES_MODULE:$version"
+                        )
+                    }
                     return@all
                 }
                 if (
@@ -177,6 +181,8 @@ private fun Project.configureLocalDependencySubstitutions(
                             useDesktopNativeFork = usesNativeOverlay,
                             includeJetBrainsAndroidx = usesNativeOverlay,
                             includeAndroidx = usesNativeOverlay,
+                            includeUiToolingPreview =
+                                !configuration.name.contains("macos", ignoreCase = true),
                         )
                     } ?: return@all
                 details.useTarget(composeTarget)

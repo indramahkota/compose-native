@@ -151,12 +151,12 @@ class ComposeNativeRedirectsTest {
     fun appliesNativeOverlayToConcreteAndSharedNativeConfigurations() {
         assertEquals(true, "linuxX64CompileKlibraries".usesNativeOverlay())
         assertEquals(true, "linuxMainResolvableDependenciesMetadata".usesNativeOverlay())
-        assertEquals(true, "macosMainResolvableDependenciesMetadata".usesNativeOverlay())
+        assertEquals(false, "macosMainResolvableDependenciesMetadata".usesNativeOverlay())
         assertEquals(false, "skiaMainResolvableDependenciesMetadata".usesNativeOverlay())
         assertEquals(false, "appleMainResolvableDependenciesMetadata".usesNativeOverlay())
         assertEquals(true, "desktopNativeMainImplementation".usesNativeOverlay())
-        assertEquals(true, "macosX64CompileKlibraries".usesNativeOverlay())
-        assertEquals(true, "macosArm64RuntimeKlibraries".usesNativeOverlay())
+        assertEquals(false, "macosX64CompileKlibraries".usesNativeOverlay())
+        assertEquals(false, "macosArm64RuntimeKlibraries".usesNativeOverlay())
         assertEquals(false, "commonMainResolvableDependenciesMetadata".usesNativeOverlay())
     }
 
