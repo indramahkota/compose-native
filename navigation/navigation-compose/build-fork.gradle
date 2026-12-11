@@ -82,7 +82,9 @@ androidXMultiplatform {
                 implementation(project(":compose:material:material"))
                 implementation(project(":compose:ui:ui-test"))
                 implementation(project(":navigation:navigation-testing"))
-                implementation(project(":internal-testutils-navigation"))
+                if (System.getProperty("idea.sync.active") != "true") {
+                    implementation(project(":internal-testutils-navigation"))
+                }
                 implementation(project(":kruth:kruth"))
             }
         }

@@ -16,47 +16,49 @@ internal fun Project.configureDesktopNative() {
         val linuxWindowsMain = sourceSets.maybeCreate("linuxWindowsMain")
         val linuxWindowsTest = sourceSets.maybeCreate("linuxWindowsTest")
 
-        desktopNativeMain.dependsOnSourceSet(sourceSets.getByName("commonMain"))
-        desktopNativeTest.dependsOnSourceSet(sourceSets.getByName("commonTest"))
-        linuxWindowsMain.dependsOnSourceSet(desktopNativeMain)
-        linuxWindowsTest.dependsOnSourceSet(desktopNativeTest)
-
         afterEvaluate {
             desktopNative.binaries.executable?.let { executable ->
                 val executableTargets = selectDesktopNativeExecutableTargets()
                 // Kotlin registers artifact tasks for newly declared targets in its next callback.
                 afterEvaluate { configureDesktopNativeExecutable(executable, executableTargets) }
             }
-            listOf("Main", "Test").forEach { compilation ->
-                val desktop = sourceSets.getByName("desktopNative$compilation")
-                val linuxWindows = sourceSets.getByName("linuxWindows$compilation")
-                sourceSets.findByName("mingwX64$compilation")?.dependsOnSourceSet(linuxWindows)
-                sourceSets.addSharedPlatformSourceSet(
-                    "linux$compilation",
-                    LINUX_SOURCE_SET_NAMES.map { "$it$compilation" },
-                    listOf(linuxWindows),
-                )
-                val apple =
+            if (!extensions.extraProperties.has("compose.native.managedHierarchy")) {
+                desktopNativeMain.dependsOnSourceSet(sourceSets.getByName("commonMain"))
+                desktopNativeTest.dependsOnSourceSet(sourceSets.getByName("commonTest"))
+                linuxWindowsMain.dependsOnSourceSet(desktopNativeMain)
+                linuxWindowsTest.dependsOnSourceSet(desktopNativeTest)
+                listOf("Main", "Test").forEach { compilation ->
+                    val desktop = sourceSets.getByName("desktopNative$compilation")
+                    val linuxWindows = sourceSets.getByName("linuxWindows$compilation")
+                    sourceSets.findByName("mingwX64$compilation")?.dependsOnSourceSet(linuxWindows)
                     sourceSets.addSharedPlatformSourceSet(
-                        "apple$compilation",
-                        APPLE_SOURCE_SET_NAMES.map { "$it$compilation" },
-                        listOf(sourceSets.getByName("common$compilation")),
+                        "linux$compilation",
+                        LINUX_SOURCE_SET_NAMES.map { "$it$compilation" },
+                        listOf(linuxWindows),
                     )
-                if (apple != null) {
-                    sourceSets.addSharedPlatformSourceSet(
-                        "macos$compilation",
-                        MACOS_SOURCE_SET_NAMES.map { "$it$compilation" },
-                        listOf(desktop, apple),
-                    )
+                    val apple =
+                        sourceSets.addSharedPlatformSourceSet(
+                            "apple$compilation",
+                            APPLE_SOURCE_SET_NAMES.map { "$it$compilation" },
+                            listOf(sourceSets.getByName("common$compilation")),
+                        )
+                    if (apple != null) {
+                        sourceSets.addSharedPlatformSourceSet(
+                            "macos$compilation",
+                            MACOS_SOURCE_SET_NAMES.map { "$it$compilation" },
+                            listOf(desktop, apple),
+                        )
+                    }
                 }
+                val skiaTargetMain =
+                    sourceSets.addSharedPlatformSourceSet(
+                        "skiaTargetMain",
+                        SKIA_TARGET_MAIN_SOURCE_SET_NAMES,
+                        listOf(sourceSets.getByName("commonMain")),
+                    )
+                if (skiaTargetMain is KotlinSourceSet)
+                    configureSkiaTargetDependencies(skiaTargetMain)
             }
-            val skiaTargetMain =
-                sourceSets.addSharedPlatformSourceSet(
-                    "skiaTargetMain",
-                    SKIA_TARGET_MAIN_SOURCE_SET_NAMES,
-                    listOf(sourceSets.getByName("commonMain")),
-                )
-            if (skiaTargetMain is KotlinSourceSet) configureSkiaTargetDependencies(skiaTargetMain)
 
             configureDesktopNativeApplicationConventions()
         }
