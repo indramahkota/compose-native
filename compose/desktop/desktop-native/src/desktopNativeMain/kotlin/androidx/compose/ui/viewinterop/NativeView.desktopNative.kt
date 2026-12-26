@@ -324,7 +324,14 @@ fun NativeView(
             nativeFrame?.close()
             nativeFrame = null
             gpuLayer?.close()
-            onRelease(view)
+            if (gpuLayer != null && gpuRegistry != null && gpuRegistry.isAvailable) {
+                gpuRegistry.withExternalGl {
+                    onRelease(view)
+                    true
+                }
+            } else {
+                onRelease(view)
+            }
         }
     }
 
