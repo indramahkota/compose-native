@@ -2,6 +2,13 @@
 #include <GL/gl.h>
 #include <GL/glext.h>
 #include <SDL3/SDL.h>
+#if defined(_WIN32)
+#include <windows.h>
+#elif defined(__APPLE__)
+#include <OpenGL/OpenGL.h>
+#elif defined(__linux__)
+#include <GL/glx.h>
+#endif
 #include <cstdint>
 #include <cstring>
 
@@ -218,6 +225,18 @@ unsigned int kgl_layer_texture(void *rawLayer) {
 const char *kgl_renderer(void) {
     const GLubyte *value = glGetString(GL_RENDERER);
     return value ? reinterpret_cast<const char *>(value) : nullptr;
+}
+
+void *kgl_current_context(void) {
+#if defined(_WIN32)
+    return reinterpret_cast<void *>(wglGetCurrentContext());
+#elif defined(__APPLE__)
+    return reinterpret_cast<void *>(CGLGetCurrentContext());
+#elif defined(__linux__)
+    return reinterpret_cast<void *>(glXGetCurrentContext());
+#else
+    return reinterpret_cast<void *>(SDL_GL_GetCurrentContext());
+#endif
 }
 
 int kgl_context_is_lost(void) {

@@ -53,6 +53,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.window.nativeRenderApi
 import kotlinx.cinterop.COpaquePointer
 import kotlinx.cinterop.toKString
+import kotlinx.cinterop.toLong
+import nativedesktop.kgl_current_context
 import nativedesktop.kgl_layer_create
 import nativedesktop.kgl_layer_destroy
 import nativedesktop.kgl_layer_finish
@@ -78,10 +80,24 @@ internal val LocalNativeViewInvalidationDispatcher =
 @Composable
 fun isOpenGlInteropAvailable(): Boolean = LocalGpuInteropRegistry.current?.isAvailable == true
 
+/**
+ * Returns the active window's OpenGL context handle as a raw pointer address, or `0L` when
+ * OpenGL interop is unavailable.
+ */
+@ExperimentalComposeUiApi
+@Composable
+fun currentOpenGlContextHandle(): Long =
+    LocalGpuInteropRegistry.current?.takeIf { it.isAvailable }?.contextHandle ?: 0L
+
 internal class GpuInteropRegistry(private val layer: SkiaLayer) {
     val rendererDescription: String =
         layer.withNativeOpenGlContext {
             kgl_renderer()?.toKString() ?: layer.nativeRendererDescription
+        }
+
+    val contextHandle: Long =
+        layer.withNativeOpenGlContext {
+            kgl_current_context()?.toLong() ?: 0L
         }
 
     fun create(view: InteropView): GpuNativeViewLayer = GpuNativeViewLayer(this, view)

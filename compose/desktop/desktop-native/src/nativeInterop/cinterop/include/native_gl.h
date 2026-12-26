@@ -12,6 +12,7 @@ void kgl_layer_finish(void *layer);
 unsigned int kgl_layer_framebuffer(void *layer);
 unsigned int kgl_layer_texture(void *layer);
 const char *kgl_renderer(void);
+void *kgl_current_context(void);
 int kgl_context_is_lost(void);
 
 typedef void (*kgl_gl_function)(void);
